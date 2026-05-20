@@ -51,13 +51,25 @@ jobs:
       #          KEY_ALIAS        ← oneflix  (or whatever you chose)
       #          KEY_PASSWORD     ← key password
       - name: Decode keystore (if secret present)
-        if: ${{ secrets.KEYSTORE_BASE64 != '' }}
+        # secrets cannot be used in `if:` expressions — we check inside bash instead.
+        # If KEYSTORE_BASE64 is empty the step is a no-op and the build falls
+        # back to the auto-generated debug key (still sideloadable on FireStick).
+        env:
+          KEYSTORE_BASE64:  ${{ secrets.KEYSTORE_BASE64 }}
+          STORE_PASSWORD:   ${{ secrets.STORE_PASSWORD }}
+          KEY_ALIAS:        ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD:     ${{ secrets.KEY_PASSWORD }}
         run: |
-          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 --decode > $RUNNER_TEMP/release.jks
-          echo "KEYSTORE_FILE=$RUNNER_TEMP/release.jks"            >> $GITHUB_ENV
-          echo "STORE_PASSWORD=${{ secrets.STORE_PASSWORD }}"      >> $GITHUB_ENV
-          echo "KEY_ALIAS=${{ secrets.KEY_ALIAS }}"                >> $GITHUB_ENV
-          echo "KEY_PASSWORD=${{ secrets.KEY_PASSWORD }}"          >> $GITHUB_ENV
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+            echo "KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> $GITHUB_ENV
+            echo "STORE_PASSWORD=$STORE_PASSWORD"         >> $GITHUB_ENV
+            echo "KEY_ALIAS=$KEY_ALIAS"                   >> $GITHUB_ENV
+            echo "KEY_PASSWORD=$KEY_PASSWORD"             >> $GITHUB_ENV
+            echo "✅ Custom keystore loaded."
+          else
+            echo "ℹ️  No KEYSTORE_BASE64 secret found — using debug key (fine for sideloading)."
+          fi
 
       # ── 5. Build release APK ─────────────────────────────────────────────
       - name: Build release APK
